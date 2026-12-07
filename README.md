@@ -6,6 +6,10 @@ Starting point for new GemsForge repositories.
 gh repo create GemsForge/<name> --private --template GemsForge/repo-template --clone
 ```
 
+## Guides
+
+- [Start a new client website](docs/client-website-onboarding.md): repository path, Cloudflare, secrets, client content, branding, staging and production release for the reusable website template.
+
 ## Included
 
 - `.github/workflows/` — the standard caller workflows. They contain no logic; the real workflows live in [GemsForge/.github](https://github.com/GemsForge/.github) and update everywhere when its `v1` tag moves. Do not edit them here.
