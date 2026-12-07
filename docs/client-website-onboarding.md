@@ -50,11 +50,11 @@ Then follow [After creating a repository](../README.md#after-creating-a-reposito
 
 1. **Release branches.** Create `staging` from the default branch, make `staging` the default, keep `master` as production, and set the repository variable `ALLOWED_BASE_BRANCHES=staging,master`. See `standards/git-and-release.md` in [GemsForge/platform](https://github.com/GemsForge/platform).
 2. **Agent rules and design contract.** Run the GemsForge/platform installer (`scripts/install.mjs`) to add the shared `AGENTS.md` block, `.github/agents/`, the Claude Code attribution settings and `design/DESIGN-BRIEF.md`. Then fill in the `AGENTS.md` project section (stack, commands, environments, release, rollback).
-3. **Deploy workflows.** If the repository will deploy to Cloudflare, copy the pattern from tax-client-platform: `deploy-staging.yml`, `deploy-production.yml` (behind two repository-variable gates), `staging-smoke.yml`, and `scripts/render-production-wrangler.ts` so no Worker name, database or bucket ID is committed.
+3. **Deploy workflows.** If the repository will deploy to Cloudflare Workers, don't copy workflows by hand. From a GemsForge/.github checkout run `scripts/install-callers.sh --cloudflare-site <checkout>`: it adds site checks, staging and production deploys (production behind two repository-variable gates) and smoke checks that call the shared workflows, so no Worker name, database or bucket ID is committed. Setup, gates and rollback: [Cloudflare site lifecycle](https://github.com/GemsForge/platform/blob/staging/standards/cloudflare-site-lifecycle.md).
 
 ## 2. Create the client's Cloudflare resources
 
-Work in the **client's own Cloudflare account** when they have one (production for Capital Tax Pro lives in the client's account; staging lives in the GemsForge account). Confirm the account in the dashboard before every step.
+Work in the **client's own Cloudflare account** when they have one (production lives in the client's account; staging lives in the GemsForge account). Confirm the account in the dashboard before every step.
 
 1. **D1 database**, for example `<client>-db`. Note its name and ID.
 2. **R2 bucket**, for example `<client>-media`. It holds photos, the logo and brand files.
@@ -66,7 +66,7 @@ All of these fit Cloudflare's free tiers for a small practice. Check current lim
 
 ## 3. Add the client's GitHub environment
 
-In `GemsForge-LLC/tax-client-platform` → **Settings → Environments**, create one environment per client, named `<client>-production` (for example `cpt-production`). `deploy-client.yml` reads exactly these names:
+In `GemsForge-LLC/tax-client-platform` → **Settings → Environments**, create one environment per client, named `<client>-production` (for example `acme-production`). `deploy-client.yml` reads exactly these names:
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ These live on the client's Worker (**Workers & Pages → the Worker → Settings
 | `ACCESS_TEAM_DOMAIN` | Variable | The Cloudflare Zero Trust team domain |
 | `ACCESS_AUD` | Variable | The Access application's Audience (AUD) tag |
 
-**Admin sign-in.** Create a self-hosted Cloudflare Access application covering `<host>/admin` and `<host>/api/admin`, with a policy that allows only the owner's email (and yours while you set up). Public pages stay outside Access. Without `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, the admin API returns `503 admin_not_setup`. The staging page shows the exact settings used for Capital Tax Pro: [Admin protection with Cloudflare Access](https://github.com/GemsForge-LLC/tax-client-platform/blob/staging/docs/deployment/staging.md#admin-protection-with-cloudflare-access).
+**Admin sign-in.** Create a self-hosted Cloudflare Access application covering `<host>/admin` and `<host>/api/admin`, with a policy that allows only the owner's email (and yours while you set up). Public pages stay outside Access. Without `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, the admin API returns `503 admin_not_setup`. The staging page shows the exact settings used for the first client: [Admin protection with Cloudflare Access](https://github.com/GemsForge-LLC/tax-client-platform/blob/staging/docs/deployment/staging.md#admin-protection-with-cloudflare-access).
 
 ## 5. Prepare the client's content and branding
 
@@ -125,12 +125,12 @@ A client site carries **the client's identity, never GemsForge branding**.
 
 Use semantic tokens (`--surface`, `--ink`, `--accent` and so on), never raw hex values. A client theme maps those tokens; it never redefines the GemsForge brand layer.
 
-> [!WARNING]
-> **`@gemsforge/tokens` is not published yet.** GemsForge/ui currently holds only the repository scaffold, and the three client themes are still defined in tax-client-platform's own CSS. Until the package ships, pick one of the existing themes for a new client. A client that needs its own colours is a code change (a new theme in `shared/theme.ts` and its CSS), made through a story and released to every client.
+> [!NOTE]
+> **Pick one of the existing client themes.** The three client themes (`espresso`, `ivory`, `onyx`) are defined in `@gemsforge/tokens` (GemsForge/ui, `packages/tokens`), and tax-client-platform keeps a generated copy in `design/tokens.css` (`scripts/sync-design-tokens.ts`). A client that needs its own colours is a design-system change: add the theme in GemsForge/ui through a story, re-sync the copy in tax-client-platform, and release it to every client. See tax-client-platform `docs/architecture/design-tokens.md` → *Adding a client theme*.
 
 ## 6. Rehearse and check
 
-The repository's `staging` environment is the shared staging site for template changes (currently `capitaltax-staging.gemsforge.com`). Don't load a new client's content into it. Rehearse the client's own deployment instead:
+The repository's `staging` environment is the shared staging site for template changes (its host is the `STAGING_ALLOWED_HOST` variable). Don't load a new client's content into it. Rehearse the client's own deployment instead:
 
 1. Run **Actions → Deploy a client site → Run workflow**, choose the client's environment and mode **`backup`**. This only reads: it exports the database and lists pending migrations as a workflow artifact. Use it to confirm the credentials and resource names are right.
 2. Apply the migrations and seed the client's database (step 7.1 below, dry run first). This changes only the client's new database and bucket; nothing is public until the Worker is deployed and the domain points at it.
